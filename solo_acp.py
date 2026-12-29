@@ -252,7 +252,7 @@ def disparar_mapa_completo():
         print("⚠️ Sin GH_TOKEN (corriendo en local), no se dispara actualizar.yml")
         return
 
-    url = "https://api.github.com/repos/sjmurillo/mapa-alertas/actions/workflows/actualizar.yml/dispatches"
+    url = "https://api.github.com/repos/sjmurillo/eanAPP/actions/workflows/actualizar.yml/dispatches"
     try:
         resp = requests.post(
             url,
