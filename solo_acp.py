@@ -96,6 +96,19 @@ SESSION = requests.Session()
 SESSION.headers.update(HEADERS)
 
 
+def get_con_reintento(url, timeout=15, reintentos=3):
+    for intento in range(reintentos):
+        resp = SESSION.get(url, timeout=timeout)
+        if resp.status_code == 429:
+            espera = 5 * (intento + 1)
+            print(f"⏳ 429 del SMN en {url}. Reintentando en {espera}s...")
+            time.sleep(espera)
+            continue
+        resp.raise_for_status()
+        return resp
+    resp.raise_for_status()
+
+
 def a_hora_ar(fecha_str: str):
     if not fecha_str:
         return None
@@ -151,8 +164,7 @@ def parsear_poligono_cap(poly_text: str):
 
 def descargar_acps():
     try:
-        resp_rss = SESSION.get(RSS_ACP, timeout=15)
-        resp_rss.raise_for_status()
+        resp_rss = get_con_reintento(RSS_ACP)
         feed = feedparser.parse(resp_rss.content)
     except Exception as e:
         print(f"⚠️ Error RSS ACP: {e}")
@@ -166,11 +178,11 @@ def descargar_acps():
         if not xml_url or xml_url.rstrip("/") == "https://www.smn.gob.ar/rss":
             continue
         try:
-            r = SESSION.get(xml_url, timeout=15)
-            r.raise_for_status()
+            r = get_con_reintento(xml_url)
             root = ET.fromstring(r.content)
-            time.sleep(0.05)
-        except Exception:
+            time.sleep(0.3)
+        except Exception as e:
+            print(f"⚠️ Error XML ACP ({xml_url}): {e}")
             continue
 
         ns = {"cap": "urn:oasis:names:tc:emergency:cap:1.2"}
