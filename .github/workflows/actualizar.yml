@@ -46,6 +46,7 @@ jobs:
         run: |
           mkdir -p _site
           cp mapa_alertas_ad.html _site/index.html
+          cp icono.png _site/icono.png
 
       - name: Subir a GitHub Pages
         uses: actions/upload-pages-artifact@v3
