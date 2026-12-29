@@ -13,7 +13,7 @@ from shapely.geometry import Point, Polygon
 from shapely.ops import transform
 
 # ================= CONFIGURACIÓN =================
-NTFY_TOPIC = "eanAPP"  # Canal de ntfy al que estás suscripta
+NTFY_TOPIC = "eanAPP-2411"  # Canal de ntfy al que estás suscripta
 ARCHIVO_NOTIFICADOS = "notificados.json"
 NIVELES_NOTIFICAR = {"acp", "violeta", "naranja", "roja"}  # Ignora amarilla y verde
 
@@ -396,8 +396,6 @@ def enviar_notificaciones(aeropuertos, eventos):
     for ev in eventos:
         if ev["nivel_clave"] not in NIVELES_NOTIFICAR:
             continue
-        if ev["uid"] in ya_notificados:
-            continue
 
         # Calcular qué aeropuertos son afectados por este evento
         ads_afectados = set()
@@ -411,6 +409,14 @@ def enviar_notificaciones(aeropuertos, eventos):
             continue
 
         ads_txt = ", ".join(sorted(ads_afectados))
+
+        # Clave única basada en QUÉ alerta es, DÓNDE aplica y CUÁNDO rige (sin importar si cambia el link XML)
+        clave_dedup = f"{ev['tipo']}|{ev['nivel_clave']}|{ev['evento']}|{ev['inicio']}|{ev['fin']}|{ads_txt}"
+        uid = hashlib.sha1(clave_dedup.encode("utf-8")).hexdigest()[:16]
+
+        if uid in ya_notificados or uid in nuevos:
+            continue
+
         if ev["es_acp"]:
             titulo = f"ACP - {ev['titulo_acp']}"
             cuerpo = f"AD: {ads_txt}\n{ev['validez_txt']} | {ev['emision_txt']}"
@@ -434,7 +440,7 @@ def enviar_notificaciones(aeropuertos, eventos):
                 timeout=10,
             )
             if resp.status_code == 200:
-                nuevos.add(ev["uid"])
+                nuevos.add(uid)
                 enviadas += 1
         except Exception as e:
             print(f"⚠️ Error enviando notificación ntfy: {e}")
