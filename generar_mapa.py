@@ -15,7 +15,7 @@ from shapely.ops import transform
 # ================= CONFIGURACIÓN =================
 NTFY_TOPIC = "eanAPP-2411"  # Canal de ntfy al que estás suscripta
 ARCHIVO_NOTIFICADOS = "notificados.json"
-NIVELES_NOTIFICAR = {"acp", "violeta", "naranja", "roja"}  # Ignora amarilla y verde
+NIVELES_NOTIFICAR = {"violeta", "naranja", "roja"}  # Ignora amarilla, verde y ACPs
 
 RSS_ALERTAS = "https://ssl.smn.gob.ar/feeds/CAP/rss_alertaCAP_nuevo_2026.xml"
 RSS_TEMP_EXTREMAS = "https://ssl.smn.gob.ar/feeds/CAP/oladecalor/rss_ola_calor_nuevo.xml"
