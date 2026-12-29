@@ -304,7 +304,7 @@ def procesar_y_notificar_acps(aeropuertos, acps):
                 data=cuerpo.encode("utf-8"),
                 headers={
                     "Title": titulo.encode("utf-8"),
-                    "Priority": "high",
+                    "Priority": "urgent",
                     "Tags": "warning,triangular_flag_on_post",
                 },
                 timeout=10,
