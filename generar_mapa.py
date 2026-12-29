@@ -784,7 +784,7 @@ def construir_mapa(aeropuertos, eventos):
         background: rgba(255,255,255,0.92); padding: 5px 10px;
         border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,0.2);
         font-family: Arial, sans-serif; font-size: 11px; color: #333;">
-        Última actualización: <b>{ultima_act}</b> (hora AR)
+        Última actualización: <b>{ultima_act}</b>
     </div>
     """
     mapa.get_root().html.add_child(folium.Element(badge_actualizacion))
