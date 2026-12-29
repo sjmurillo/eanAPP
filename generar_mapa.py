@@ -535,6 +535,7 @@ def construir_mapa(aeropuertos, eventos):
         zoom_start=4,
         tiles="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
         attr="Esri World Light Gray Base",
+        attribution_control=False,
     )
 
     agregar_limites_provincias(mapa)
@@ -774,7 +775,19 @@ def construir_mapa(aeropuertos, eventos):
         actualizarCapas();
     }}
     </script>
+    
+    ultima_act = ahora.strftime("%d/%m/%Y %H:%M h")
+    badge_actualizacion = f"""
+    <div style="
+        position: fixed; bottom: 12px; left: 12px; z-index: 9999;
+        background: rgba(255,255,255,0.92); padding: 5px 10px;
+        border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+        font-family: Arial, sans-serif; font-size: 11px; color: #333;">
+        Última actualización: <b>{ultima_act}</b> (hora AR)
+    </div>
     """
+    mapa.get_root().html.add_child(folium.Element(badge_actualizacion))
+
     mapa.get_root().html.add_child(folium.Element(selector_html))
 
     return mapa
