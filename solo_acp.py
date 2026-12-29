@@ -118,11 +118,12 @@ def a_hora_ar(fecha_str: str):
     try:
         dt = datetime.fromisoformat(s)
         if dt.tzinfo is None:
-            return dt.replace(tzinfo=timezone.utc).astimezone(TZ_AR)
-        return dt.astimezone(TZ_AR)
+            return dt.replace(tzinfo=TZ_AR)
+        if dt.utcoffset() == timedelta(0):
+            return dt.astimezone(TZ_AR)
+        return dt.astimezone(TZ_AR) - timedelta(hours=3)
     except ValueError:
         return None
-
 
 def formatear_emision_es(dt):
     if not dt:
