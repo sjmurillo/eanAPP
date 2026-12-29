@@ -164,7 +164,7 @@ def get_con_reintento(url, timeout=15, reintentos=3):
 
 
 def a_hora_ar(fecha_str: str, es_acp: bool = False):
-    """Convierte cualquier timestamp ISO a hora Argentina (UTC-3), evitando doble resta."""
+    """Convierte el timestamp ISO del SMN a hora Argentina (UTC-3), corrigiendo el desfase de +3h."""
     if not fecha_str:
         return None
     s = fecha_str.strip()
@@ -173,18 +173,12 @@ def a_hora_ar(fecha_str: str, es_acp: bool = False):
     try:
         dt = datetime.fromisoformat(s)
         if dt.tzinfo is None:
-            if es_acp:
-                return dt.replace(tzinfo=timezone.utc).astimezone(TZ_AR)
             return dt.replace(tzinfo=TZ_AR)
         if dt.utcoffset() == timedelta(0):
             return dt.astimezone(TZ_AR)
-        dt_ar = dt.astimezone(TZ_AR)
-        if not es_acp:
-            return dt_ar - timedelta(hours=3)
-        return dt_ar
+        return dt.astimezone(TZ_AR) - timedelta(hours=3)
     except ValueError:
         return None
-
 
 def formatear_emision_es(dt):
     if not dt:
