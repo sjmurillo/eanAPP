@@ -775,6 +775,7 @@ def construir_mapa(aeropuertos, eventos):
         actualizarCapas();
     }}
     </script>
+    """
     
     ultima_act = ahora.strftime("%d/%m/%Y %H:%M h")
     badge_actualizacion = f"""
