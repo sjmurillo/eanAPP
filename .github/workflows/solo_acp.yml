@@ -1,11 +1,11 @@
 name: Revisar ACP rapido
 
 on:
-  workflow_dispatch: # Corre cuando lo llama cron-job.org o a mano
+  workflow_dispatch:
 
 permissions:
   contents: write
-  actions: write # Permite disparar actualizar.yml cuando hay un ACP nuevo
+  actions: write
 
 concurrency:
   group: "acp-rapido"
@@ -39,4 +39,3 @@ jobs:
           git add notificados_acp.json || true
           git diff --staged --quiet || git commit -m "Actualizar notificados_acp"
           git push || true
-
