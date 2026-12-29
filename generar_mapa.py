@@ -605,7 +605,9 @@ def construir_mapa(aeropuertos, eventos):
                     locations=g["pts"],
                     color="#7a7a7a",
                     weight=3,
-                    fill=False,
+                    fill=True,
+                    fill_color="#b0b0b0",
+                    fill_opacity=0.25,
                     popup=folium.Popup(popup_html, max_width=380),
                     tooltip=f"ACP: {ev_acp['titulo_acp']} ({ev_acp['validez_txt']})",
                 ).add_to(capas_poligonos[dia])
