@@ -1,0 +1,5 @@
+feedparser
+folium
+requests
+pyproj
+shapely
