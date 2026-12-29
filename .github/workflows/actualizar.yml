@@ -1,0 +1,59 @@
+name: Actualizar mapa y notificaciones
+
+on:
+  schedule:
+    - cron: '*/5 * * * *' # Corre cada 5 minutos
+  workflow_dispatch: # Permite correrlo a mano cuando quieras
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Instalar librerías
+        run: pip install -r requirements.txt
+
+      - name: Ejecutar script
+        run: python generar_mapa.py
+
+      - name: Guardar historial de notificados
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add notificados.json || true
+          git diff --staged --quiet || git commit -m "Actualizar notificados"
+          git push || true
+
+      - name: Preparar archivo para GitHub Pages
+        run: |
+          mkdir -p _site
+          cp mapa_alertas_ad.html _site/index.html
+
+      - name: Subir a GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Publicar mapa
+        id: deployment
+        uses: actions/deploy-pages@v4
