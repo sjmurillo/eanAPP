@@ -7,6 +7,10 @@ permissions:
   contents: write
   actions: write # Permite disparar actualizar.yml cuando hay un ACP nuevo
 
+concurrency:
+  group: "acp-rapido"
+  cancel-in-progress: false
+
 jobs:
   revisar_acp:
     runs-on: ubuntu-latest
