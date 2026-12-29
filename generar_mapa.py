@@ -149,6 +149,20 @@ SESSION = requests.Session()
 SESSION.headers.update(HEADERS)
 
 
+def get_con_reintento(url, timeout=15, reintentos=3):
+    """Realiza GET con reintentos y espera progresiva ante errores 429 del SMN."""
+    for intento in range(reintentos):
+        resp = SESSION.get(url, timeout=timeout)
+        if resp.status_code == 429:
+            espera = 5 * (intento + 1)
+            print(f"⏳ 429 del SMN en {url}. Reintentando en {espera}s...")
+            time.sleep(espera)
+            continue
+        resp.raise_for_status()
+        return resp
+    resp.raise_for_status()
+
+
 def a_hora_ar(fecha_str: str, es_acp: bool = False):
     """Convierte cualquier timestamp ISO a hora Argentina (UTC-3), evitando doble resta."""
     if not fecha_str:
@@ -253,8 +267,7 @@ def parsear_poligono_cap(poly_text: str):
 
 def descargar_y_parsear_cap(url_rss: str, tipo_etiqueta: str, es_acp: bool):
     try:
-        resp_rss = SESSION.get(url_rss, timeout=15)
-        resp_rss.raise_for_status()
+        resp_rss = get_con_reintento(url_rss)
         feed = feedparser.parse(resp_rss.content)
     except Exception as e:
         print(f"⚠️ Error RSS {tipo_etiqueta}: {e}")
@@ -268,11 +281,11 @@ def descargar_y_parsear_cap(url_rss: str, tipo_etiqueta: str, es_acp: bool):
         if not xml_url or xml_url.rstrip("/") == "https://www.smn.gob.ar/rss":
             continue
         try:
-            r = SESSION.get(xml_url, timeout=15)
-            r.raise_for_status()
+            r = get_con_reintento(xml_url)
             root = ET.fromstring(r.content)
-            time.sleep(0.05)  # Pausa mínima para evitar 429 en el SMN
-        except Exception:
+            time.sleep(0.3)  # Pausa para evitar 429 en el SMN
+        except Exception as e:
+            print(f"⚠️ Error XML {tipo_etiqueta} ({xml_url}): {e}")
             continue
 
         ns = {"cap": "urn:oasis:names:tc:emergency:cap:1.2"}
@@ -420,7 +433,7 @@ def enviar_notificaciones(aeropuertos, eventos):
         if ev["es_acp"]:
             titulo = f"ACP - {ev['titulo_acp']}"
             cuerpo = f"AD: {ads_txt}\n{ev['validez_txt']} | {ev['emision_txt']}"
-            prioridad = "high"
+            prioridad = "urgent"
             tags = "warning,triangular_flag_on_post"
         else:
             titulo = f"{ev['tipo']} {ev['nivel_label'].upper()}: {ev['evento']}"
