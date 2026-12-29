@@ -533,8 +533,8 @@ def construir_mapa(aeropuertos, eventos):
     mapa = folium.Map(
         location=[-38.5, -63.5],
         zoom_start=4,
-        tiles="CartoDB positronnolabels",
-        attr="© OpenStreetMap contributors © CARTO",
+        tiles="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+        attr="Esri World Light Gray Base",
         attribution_control=False,
     )
 
