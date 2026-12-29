@@ -1,29 +1,38 @@
 name: Revisar ACP rapido
 
 on:
-  workflow_dispatch:
+  workflow_dispatch: # Corre cuando lo llama cron-job.org o a mano
 
 permissions:
   contents: write
-
-concurrency:
-  group: "acp-rapido"
-  cancel-in-progress: false
+  actions: write # Permite disparar actualizar.yml cuando hay un ACP nuevo
 
 jobs:
-  chequear-acp:
+  revisar_acp:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
-      - run: pip install feedparser requests pyproj shapely folium
-      - run: python solo_acp.py
-      - name: Guardar notificados_acp.json
+          python-version: '3.11'
+
+      - name: Instalar librerías
+        run: pip install feedparser requests shapely pyproj
+
+      - name: Ejecutar solo_acp
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python solo_acp.py
+
+      - name: Guardar historial de ACP notificados
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add notificados_acp.json
-          git diff --staged --quiet || git commit -m "Actualiza notificados_acp.json"
-          git push
+          git add notificados_acp.json || true
+          git diff --staged --quiet || git commit -m "Actualizar notificados_acp"
+          git push || true
+
