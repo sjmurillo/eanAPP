@@ -14,8 +14,7 @@ from shapely.ops import transform
 from pywebpush import webpush, WebPushException
 
 # ================= CONFIGURACIÓN =================
-NTFY_TOPIC = "eanAPP-2411"
-ARCHIVO_NOTIFICADOS_ACP = "notificados_acp.json"
+ARCHIVO_NOTIFICADOS = "notificados.json"
 RSS_ACP = "https://ssl.smn.gob.ar/feeds/CAP/avisocortoplazo/rss_acpCAP.xml"
 TELEGRAM_CHAT_ID = "-1005675343317"
 
@@ -23,7 +22,6 @@ HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 }
 
-RADIO_METROS = 10_000  # 10 km
 TZ_AR = timezone(timedelta(hours=-3))
 
 AEROPUERTOS = [
@@ -100,7 +98,6 @@ SESSION.headers.update(HEADERS)
 
 
 def get_con_reintento(url, timeout=30, reintentos=3):
-    """Realiza GET con reintentos y espera progresiva ante errores 429 o timeouts del SMN."""
     for intento in range(reintentos):
         try:
             resp = SESSION.get(url, timeout=timeout)
@@ -141,7 +138,7 @@ def formatear_emision_es(dt):
     if not dt:
         return ""
     mes = MESES_ES.get(dt.month, "")
-    return f"Actualizado el {dt.day} de {mes} a las {dt.strftime('%H:%M')}h."
+    return f"Fecha de emisión: {dt.day} de {mes} a las {dt.strftime('%H:%M')}h"
 
 
 def calcular_validez_txt(inicio_dt, expires_dt):
@@ -163,8 +160,7 @@ def preparar_aeropuertos(lista_ads):
     ads = [dict(a) for a in lista_ads]
     for ad in ads:
         pt_wgs = Point(ad["lon"], ad["lat"])
-        ad["pt_m"] = transform(TO_METERS, pt_wgs)        # Punto exacto del AD
-        ad["buffer_m"] = ad["pt_m"].buffer(RADIO_METROS) # Buffer 10 km (por si se necesita)
+        ad["pt_m"] = transform(TO_METERS, pt_wgs)
     return ads
 
 
@@ -247,6 +243,9 @@ def descargar_acps():
 
         ref_inicio = onset_dt or sent_dt
         acps.append({
+            "tipo": "ACP",
+            "nivel_clave": "acp",
+            "evento": titulo_acp,
             "titulo_acp": titulo_acp,
             "onset_dt": onset_dt,
             "expires_dt": expires_dt,
@@ -262,9 +261,9 @@ def descargar_acps():
 
 
 def cargar_notificados():
-    if os.path.exists(ARCHIVO_NOTIFICADOS_ACP):
+    if os.path.exists(ARCHIVO_NOTIFICADOS):
         try:
-            with open(ARCHIVO_NOTIFICADOS_ACP, "r", encoding="utf-8") as f:
+            with open(ARCHIVO_NOTIFICADOS, "r", encoding="utf-8") as f:
                 data = json.load(f)
                 if isinstance(data, list):
                     return set(data)
@@ -275,7 +274,7 @@ def cargar_notificados():
 
 def guardar_notificados(ids_set):
     lista = sorted(ids_set)[-500:]
-    with open(ARCHIVO_NOTIFICADOS_ACP, "w", encoding="utf-8") as f:
+    with open(ARCHIVO_NOTIFICADOS, "w", encoding="utf-8") as f:
         json.dump(lista, f, indent=2)
 
 
@@ -408,7 +407,8 @@ def procesar_y_notificar_acps(aeropuertos, acps):
 
         ads_txt = ", ".join(sorted(ads_afectados))
         oacis_txt = ", ".join(sorted(oacis_afectados))
-        clave_dedup = f"ACP|{ev['titulo_acp']}|{ev['inicio']}|{ev['fin']}|{ads_txt}"
+        # Clave IDÉNTICA a generar_mapa.py
+        clave_dedup = f"{ev['tipo']}|{ev['nivel_clave']}|{ev['evento']}|{ev['inicio']}|{ev['fin']}|{ads_txt}"
         uid = hashlib.sha1(clave_dedup.encode("utf-8")).hexdigest()[:16]
 
         if uid in ya_notificados or uid in nuevos:
@@ -417,28 +417,14 @@ def procesar_y_notificar_acps(aeropuertos, acps):
         titulo = f"ACP - {ev['titulo_acp']}"
         cuerpo = f"AD: {ads_txt}\n{ev['validez_txt']} | {ev['emision_txt']}"
 
-        try:
-            resp = requests.post(
-                f"https://ntfy.sh/{NTFY_TOPIC}",
-                data=cuerpo.encode("utf-8"),
-                headers={
-                    "Title": titulo.encode("utf-8"),
-                    "Priority": "urgent",
-                    "Tags": "warning,triangular_flag_on_post",
-                },
-                timeout=10,
-            )
-            if resp.status_code == 200:
-                nuevos.add(uid)
-                enviadas += 1
-        except Exception as e:
-            print(f"⚠️ Error enviando notificación ntfy: {e}")
-
         enviar_web_push(titulo, cuerpo)
         enviar_telegram_acp(oacis_txt, ev)
 
+        nuevos.add(uid)
+        enviadas += 1
+
     guardar_notificados(nuevos)
-    print(f"🔔 ACP vigentes: {len(acps)} | Notificaciones enviadas: {enviadas}")
+    print(f"🔔 ACP vigentes: {len(acps)} | Notificaciones nuevas: {enviadas}")
 
     if enviadas > 0:
         disparar_mapa_completo()
