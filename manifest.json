@@ -1,0 +1,25 @@
+{
+  "name": "eanAPP · Alertas AD",
+  "short_name": "eanAPP",
+  "start_url": "./mapa_alertas_ad.html",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1976d2",
+  "icons": [
+    {
+      "src": "icono.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "icono.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icono.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
