@@ -948,13 +948,25 @@ def construir_mapa(aeropuertos, eventos):
     async function activarNotificaciones() {
       const btn = document.getElementById("btn-push");
       try {
+        const reg = await navigator.serviceWorker.register("sw.js");
+        await navigator.serviceWorker.ready;
+        const subExistente = await reg.pushManager.getSubscription();
+
+        // Si ya estaba activa, la desactivamos
+        if (subExistente) {
+          await subExistente.unsubscribe();
+          btn.textContent = "🔔 Activar alertas";
+          btn.style.background = "#1976d2";
+          alert("Alertas desactivadas en este dispositivo.");
+          return;
+        }
+
+        // Si no estaba activa, pedimos permiso y suscribimos
         const permiso = await Notification.requestPermission();
         if (permiso !== "granted") {
           alert("Permiso de notificaciones denegado.");
           return;
         }
-        const reg = await navigator.serviceWorker.register("sw.js");
-        await navigator.serviceWorker.ready;
         const sub = await reg.pushManager.subscribe({
           userVisibleOnly: true,
           applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
@@ -969,7 +981,7 @@ def construir_mapa(aeropuertos, eventos):
         btn.style.background = "#2e7d32";
         alert("¡Listo! Ya vas a recibir alertas de eanAPP en este dispositivo.");
       } catch (e) {
-        alert("Error activando alertas: " + e);
+        alert("Error cambiando estado de alertas: " + e);
       }
     }
 
