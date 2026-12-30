@@ -29,9 +29,15 @@ jobs:
           python-version: '3.11'
 
       - name: Instalar librerías
-        run: pip install -r requirements.txt
+        run: |
+          pip install -r requirements.txt
+          pip install pywebpush
 
       - name: Ejecutar script
+        env:
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          APPS_SCRIPT_URL: ${{ secrets.APPS_SCRIPT_URL }}
         run: python generar_mapa.py
 
       - name: Guardar historial de notificados
@@ -47,6 +53,8 @@ jobs:
           mkdir -p _site
           cp mapa_alertas_ad.html _site/index.html
           cp icono.png _site/icono.png
+          cp manifest.json _site/manifest.json
+          cp sw.js _site/sw.js
 
       - name: Subir a GitHub Pages
         uses: actions/upload-pages-artifact@v3
