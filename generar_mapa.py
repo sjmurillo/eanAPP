@@ -306,7 +306,16 @@ def descargar_y_parsear_cap(url_rss: str, tipo_etiqueta: str, es_acp: bool):
         if expires_dt and ahora > expires_dt:
             continue
 
-        titulo_acp = (get_text("description") or entry.get("title") or get_text("headline") or get_text("event") or "AVISO A CORTO PLAZO").strip().upper()
+        titulo_acp = (
+            get_text("description")
+            or entry.get("title")
+            or get_text("headline")
+            or get_text("event")
+            or "AVISO A CORTO PLAZO"
+        ).strip().upper()
+        for prefijo in ("AVISO ROJO POR ", "AVISO NARANJA POR ", "AVISO AMARILLO POR "):
+            if titulo_acp.startswith(prefijo):
+                titulo_acp = titulo_acp[len(prefijo):]
         evento_raw = get_text("event") or entry.get("title", "Alerta SMN")
         severidad_cap = get_text("severity") or "Moderate"
         descripcion = get_text("description") or entry.get("description", "")
