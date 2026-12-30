@@ -15,7 +15,6 @@ from shapely.ops import transform
 from pywebpush import webpush, WebPushException
 
 # ================= CONFIGURACIÓN =================
-NTFY_TOPIC = "eanAPP-2411"  # Canal de ntfy al que estás suscripta
 ARCHIVO_NOTIFICADOS = "notificados.json"
 NIVELES_NOTIFICAR = {"acp", "violeta", "naranja", "roja"}  # Ignora amarilla y verde
 
@@ -544,34 +543,16 @@ def enviar_notificaciones(aeropuertos, eventos):
         if ev["es_acp"]:
             titulo = f"ACP - {ev['titulo_acp']}"
             cuerpo = f"AD: {ads_txt}\n{ev['validez_txt']} | {ev['emision_txt']}"
-            prioridad = "urgent"
-            tags = "warning,triangular_flag_on_post"
         else:
             titulo = f"{ev['tipo']} {ev['nivel_label'].upper()}: {ev['evento']}"
             cuerpo = f"AD: {ads_txt}\nVigencia: {ev['inicio']} a {ev['fin']}"
-            prioridad = "urgent" if ev["nivel_clave"] == "roja" else "high"
-            tags = "rotating_light" if ev["nivel_clave"] == "roja" else "warning"
-
-        try:
-            resp = requests.post(
-                f"https://ntfy.sh/{NTFY_TOPIC}",
-                data=cuerpo.encode("utf-8"),
-                headers={
-                    "Title": titulo.encode("utf-8"),
-                    "Priority": prioridad,
-                    "Tags": tags,
-                },
-                timeout=10,
-            )
-            if resp.status_code == 200:
-                nuevos.add(uid)
-                enviadas += 1
-        except Exception as e:
-            print(f"⚠️ Error enviando notificación ntfy: {e}")
 
         enviar_web_push(titulo, cuerpo)
         if ev["es_acp"]:
             enviar_telegram_acp(oacis_txt, ev)
+
+        nuevos.add(uid)
+        enviadas += 1
 
     guardar_notificados(nuevos)
     print(f"🔔 Notificaciones enviadas: {enviadas}")
