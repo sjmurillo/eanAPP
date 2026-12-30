@@ -1075,4 +1075,3 @@ if __name__ == "__main__":
 
     mapa = construir_mapa(ads, todos_eventos)
     mapa.save("mapa_alertas_ad.html")
-```[cite: 5]
