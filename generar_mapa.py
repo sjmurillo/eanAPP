@@ -858,12 +858,92 @@ def construir_mapa(aeropuertos, eventos):
     mapa.get_root().header.add_child(folium.Element(css_pulso))
 
     favicon_html = """
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#1976d2">
+    <meta name="apple-mobile-web-app-capable" content="yes">
     <link rel="icon" type="image/png" href="icono.png">
     <link rel="apple-touch-icon" sizes="180x180" href="icono.png">
     <meta name="apple-mobile-web-app-title" content="eanAPP">
     <title>eanAPP · Alertas AD</title>
     """
     mapa.get_root().header.add_child(folium.Element(favicon_html))
+
+    # Botón flotante para suscribirse a notificaciones push
+    push_html = """
+    <button id="btn-push" onclick="activarNotificaciones()" style="
+        position: fixed; bottom: 12px; right: 12px; z-index: 9999;
+        background: #1976d2; color: #fff; border: none;
+        padding: 8px 14px; border-radius: 20px; font-family: Arial, sans-serif;
+        font-size: 12px; font-weight: bold; box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+        cursor: pointer;">
+        🔔 Activar alertas
+    </button>
+    <script>
+    const VAPID_PUBLIC_KEY = "BIfGRyYUHkpDU5q1MvgyWICoZ5dDwhe6sLu3jhPZ9MRdb0tHqUWmakMV0zvCTX8VwxFPur1d9EygtbpgdrAeCSI";
+    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx0cCtIHIhx5UhONX9p-Og7tzpL3uH2QIRsN8MX0LldZLG0i1-BlJ10ZiVZcHBQy63oCA/exec";
+
+    function urlBase64ToUint8Array(base64String) {
+      const padding = "=".repeat((4 - base64String.length % 4) % 4);
+      const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+      const rawData = window.atob(base64);
+      const outputArray = new Uint8Array(rawData.length);
+      for (let i = 0; i < rawData.length; ++i) {
+        outputArray[i] = rawData.charCodeAt(i);
+      }
+      return outputArray;
+    }
+
+    async function actualizarEstadoBoton() {
+      const btn = document.getElementById("btn-push");
+      if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+        btn.style.display = "none";
+        return;
+      }
+      try {
+        const reg = await navigator.serviceWorker.register("sw.js");
+        const sub = await reg.pushManager.getSubscription();
+        if (sub) {
+          btn.textContent = "✅ Alertas activas";
+          btn.style.background = "#2e7d32";
+        }
+      } catch (e) {
+        console.error("Error SW:", e);
+      }
+    }
+
+    async function activarNotificaciones() {
+      const btn = document.getElementById("btn-push");
+      try {
+        const permiso = await Notification.requestPermission();
+        if (permiso !== "granted") {
+          alert("Permiso de notificaciones denegado.");
+          return;
+        }
+        const reg = await navigator.serviceWorker.register("sw.js");
+        await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+        });
+        await fetch(APPS_SCRIPT_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain" },
+          body: JSON.stringify(sub)
+        });
+        btn.textContent = "✅ Alertas activas";
+        btn.style.background = "#2e7d32";
+        alert("¡Listo! Ya vas a recibir alertas de eanAPP en este dispositivo.");
+      } catch (e) {
+        alert("Error activando alertas: " + e);
+      }
+    }
+
+    window.addEventListener("load", actualizarEstadoBoton);
+    </script>
+    """
+    mapa.get_root().html.add_child(folium.Element(push_html))
+
 
     return mapa
 
