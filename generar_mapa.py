@@ -443,6 +443,38 @@ def enviar_web_push(titulo, cuerpo):
     print(f"📲 Web Push enviados: {enviados}")
     return enviados
 
+TELEGRAM_CHAT_ID = "-1005675343317"
+
+def enviar_telegram_acp(oaci, titulo_acp, validez_txt, emision_txt):
+    token = os.environ.get("TELEGRAM_BOT_TOKEN")
+    if not token:
+        print("⚠️ Falta TELEGRAM_BOT_TOKEN en Secrets.")
+        return
+
+    mensaje = (
+        f"🚨 ACP - {oaci}\n"
+        f"Aviso a muy corto plazo\n"
+        f"⚠️ {titulo_acp}\n"
+        f"🕔 Valido por: {validez_txt}\n"
+        f"📆 Fecha de emisión: {emision_txt}"
+    )
+
+    try:
+        resp = requests.post(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            json={
+                "chat_id": TELEGRAM_CHAT_ID,
+                "text": mensaje
+            },
+            timeout=10
+        )
+        if resp.status_code == 200:
+            print(f"✈️ Telegram ACP enviado ({oaci})")
+        else:
+            print(f"⚠️ Error Telegram ({resp.status_code}): {resp.text}")
+    except Exception as e:
+        print(f"⚠️ Error enviando a Telegram: {e}")
+
 
 def enviar_notificaciones(aeropuertos, eventos):
     ya_notificados = cargar_notificados()
@@ -455,16 +487,20 @@ def enviar_notificaciones(aeropuertos, eventos):
 
         # Calcular qué aeropuertos están DENTRO del polígono (sin buffer de 10 km)
         ads_afectados = set()
+        oacis_afectados = set()
         for pts_latlon in ev["poligonos"]:
             poly_m = transform(TO_METERS, Polygon([(lon, lat) for lat, lon in pts_latlon]))
             for ad in aeropuertos:
                 if poly_m.contains(ad["pt_m"]):
                     ads_afectados.add(f"{ad['oaci']} ({ad['nombre']})")
+                    oacis_afectados.add(ad["oaci"])
 
         if not ads_afectados:
             continue
 
         ads_txt = ", ".join(sorted(ads_afectados))
+        oacis_txt = ", ".join(sorted(oacis_afectados))
+
 
         # Clave única basada en QUÉ alerta es, DÓNDE aplica y CUÁNDO rige (sin importar si cambia el link XML)
         clave_dedup = f"{ev['tipo']}|{ev['nivel_clave']}|{ev['evento']}|{ev['inicio']}|{ev['fin']}|{ads_txt}"
@@ -502,6 +538,9 @@ def enviar_notificaciones(aeropuertos, eventos):
             print(f"⚠️ Error enviando notificación ntfy: {e}")
 
         enviar_web_push(titulo, cuerpo)
+        if ev["es_acp"]:
+            enviar_telegram_acp(oacis_txt, ev["titulo_acp"], ev["validez_txt"], ev["emision_txt"])
+
 
     guardar_notificados(nuevos)
     print(f"🔔 Notificaciones enviadas: {enviadas}")
