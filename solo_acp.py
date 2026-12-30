@@ -11,10 +11,13 @@ from pyproj import Transformer
 from shapely.geometry import Point, Polygon
 from shapely.ops import transform
 
+from pywebpush import webpush, WebPushException
+
 # ================= CONFIGURACIÓN =================
 NTFY_TOPIC = "eanAPP-2411"
 ARCHIVO_NOTIFICADOS_ACP = "notificados_acp.json"
 RSS_ACP = "https://ssl.smn.gob.ar/feeds/CAP/avisocortoplazo/rss_acpCAP.xml"
+TELEGRAM_CHAT_ID = "-1005675343317"
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -96,17 +99,25 @@ SESSION = requests.Session()
 SESSION.headers.update(HEADERS)
 
 
-def get_con_reintento(url, timeout=15, reintentos=3):
+def get_con_reintento(url, timeout=30, reintentos=3):
+    """Realiza GET con reintentos y espera progresiva ante errores 429 o timeouts del SMN."""
     for intento in range(reintentos):
-        resp = SESSION.get(url, timeout=timeout)
-        if resp.status_code == 429:
-            espera = 5 * (intento + 1)
-            print(f"⏳ 429 del SMN en {url}. Reintentando en {espera}s...")
-            time.sleep(espera)
-            continue
-        resp.raise_for_status()
-        return resp
-    resp.raise_for_status()
+        try:
+            resp = SESSION.get(url, timeout=timeout)
+            if resp.status_code == 429:
+                espera = 5 * (intento + 1)
+                print(f"⏳ 429 del SMN en {url}. Reintentando en {espera}s...")
+                time.sleep(espera)
+                continue
+            resp.raise_for_status()
+            return resp
+        except requests.exceptions.RequestException as e:
+            if intento < reintentos - 1:
+                espera = 5 * (intento + 1)
+                print(f"⏳ Error de red en {url} ({e}). Reintentando en {espera}s...")
+                time.sleep(espera)
+                continue
+            raise
 
 
 def a_hora_ar(fecha_str: str):
@@ -124,6 +135,7 @@ def a_hora_ar(fecha_str: str):
         return dt.astimezone(TZ_AR) - timedelta(hours=3)
     except ValueError:
         return None
+
 
 def formatear_emision_es(dt):
     if not dt:
@@ -151,7 +163,8 @@ def preparar_aeropuertos(lista_ads):
     ads = [dict(a) for a in lista_ads]
     for ad in ads:
         pt_wgs = Point(ad["lon"], ad["lat"])
-        ad["buffer_m"] = transform(TO_METERS, pt_wgs).buffer(RADIO_METROS)
+        ad["pt_m"] = transform(TO_METERS, pt_wgs)        # Punto exacto del AD
+        ad["buffer_m"] = ad["pt_m"].buffer(RADIO_METROS) # Buffer 10 km (por si se necesita)
     return ads
 
 
@@ -210,11 +223,15 @@ def descargar_acps():
             continue
 
         titulo_acp = (
-            get_text("headline")
+            get_text("description")
             or entry.get("title")
+            or get_text("headline")
             or get_text("event")
             or "AVISO A CORTO PLAZO"
         ).strip().upper()
+        for prefijo in ("AVISO ROJO POR ", "AVISO NARANJA POR ", "AVISO AMARILLO POR "):
+            if titulo_acp.startswith(prefijo):
+                titulo_acp = titulo_acp[len(prefijo):]
 
         areas = info.findall("cap:area", ns) if ns else info.findall("area")
         poligonos = []
@@ -231,6 +248,9 @@ def descargar_acps():
         ref_inicio = onset_dt or sent_dt
         acps.append({
             "titulo_acp": titulo_acp,
+            "onset_dt": onset_dt,
+            "expires_dt": expires_dt,
+            "sent_dt": sent_dt,
             "inicio": onset_dt.strftime("%d/%m %H:%M") if onset_dt else "",
             "fin": expires_dt.strftime("%d/%m %H:%M") if expires_dt else "",
             "emision_txt": formatear_emision_es(sent_dt),
@@ -257,6 +277,89 @@ def guardar_notificados(ids_set):
     lista = sorted(ids_set)[-500:]
     with open(ARCHIVO_NOTIFICADOS_ACP, "w", encoding="utf-8") as f:
         json.dump(lista, f, indent=2)
+
+
+def enviar_web_push(titulo, cuerpo):
+    vapid_private = os.environ.get("VAPID_PRIVATE_KEY")
+    apps_script_url = os.environ.get("APPS_SCRIPT_URL")
+    if not vapid_private or not apps_script_url:
+        print("⚠️ Faltan VAPID_PRIVATE_KEY o APPS_SCRIPT_URL en Secrets.")
+        return 0
+
+    try:
+        resp = requests.get(apps_script_url, timeout=15)
+        suscripciones = resp.json()
+    except Exception as e:
+        print(f"⚠️ Error obteniendo suscripciones de Sheets: {e}")
+        return 0
+
+    payload = json.dumps({"title": titulo, "body": cuerpo})
+    enviados = 0
+    for sub in suscripciones:
+        try:
+            webpush(
+                subscription_info=sub,
+                data=payload,
+                vapid_private_key=vapid_private,
+                vapid_claims={"sub": "mailto:sjmurillo.eanapp@gmail.com"}
+            )
+            enviados += 1
+        except WebPushException as ex:
+            print(f"⚠️ Error Web Push: {ex}")
+    print(f"📲 Web Push enviados: {enviados}")
+    return enviados
+
+
+def enviar_telegram_acp(oaci, ev):
+    token = os.environ.get("TELEGRAM_BOT_TOKEN")
+    if not token:
+        print("⚠️ Falta TELEGRAM_BOT_TOKEN en Secrets.")
+        return
+
+    ref_inicio = ev["onset_dt"] or ev["sent_dt"]
+    expires_dt = ev["expires_dt"]
+    if ref_inicio and expires_dt:
+        minutos = int(round((expires_dt - ref_inicio).total_seconds() / 60))
+        horas = max(1, round(minutos / 60)) if minutos >= 45 else 0
+        if horas == 1:
+            validez_tg = "1 hora"
+        elif horas > 1:
+            validez_tg = f"{horas} horas"
+        else:
+            validez_tg = f"{minutos} minutos"
+    else:
+        validez_tg = "No especificada"
+
+    if ev["sent_dt"]:
+        dt_utc = ev["sent_dt"].astimezone(timezone.utc)
+        mes = MESES_ES.get(dt_utc.month, "")
+        emision_tg = f"{dt_utc.day} de {mes} {dt_utc.strftime('%H:%M')} UTC"
+    else:
+        emision_tg = ""
+
+    mensaje = (
+        f"🚨 ACP - {oaci}\n"
+        f"Aviso a muy corto plazo\n"
+        f"⚠️ {ev['titulo_acp']}\n"
+        f"🕔 Valido por: {validez_tg}\n"
+        f"📆 Fecha de emisión: {emision_tg}"
+    )
+
+    try:
+        resp = requests.post(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            json={
+                "chat_id": TELEGRAM_CHAT_ID,
+                "text": mensaje
+            },
+            timeout=10
+        )
+        if resp.status_code == 200:
+            print(f"✈️ Telegram ACP enviado ({oaci})")
+        else:
+            print(f"⚠️ Error Telegram ({resp.status_code}): {resp.text}")
+    except Exception as e:
+        print(f"⚠️ Error enviando a Telegram: {e}")
 
 
 def disparar_mapa_completo():
@@ -292,16 +395,19 @@ def procesar_y_notificar_acps(aeropuertos, acps):
 
     for ev in acps:
         ads_afectados = set()
+        oacis_afectados = set()
         for pts_latlon in ev["poligonos"]:
             poly_m = transform(TO_METERS, Polygon([(lon, lat) for lat, lon in pts_latlon]))
             for ad in aeropuertos:
-                if poly_m.intersects(ad["buffer_m"]):
+                if poly_m.contains(ad["pt_m"]):
                     ads_afectados.add(f"{ad['oaci']} ({ad['nombre']})")
+                    oacis_afectados.add(ad["oaci"])
 
         if not ads_afectados:
             continue
 
         ads_txt = ", ".join(sorted(ads_afectados))
+        oacis_txt = ", ".join(sorted(oacis_afectados))
         clave_dedup = f"ACP|{ev['titulo_acp']}|{ev['inicio']}|{ev['fin']}|{ads_txt}"
         uid = hashlib.sha1(clave_dedup.encode("utf-8")).hexdigest()[:16]
 
@@ -327,6 +433,9 @@ def procesar_y_notificar_acps(aeropuertos, acps):
                 enviadas += 1
         except Exception as e:
             print(f"⚠️ Error enviando notificación ntfy: {e}")
+
+        enviar_web_push(titulo, cuerpo)
+        enviar_telegram_acp(oacis_txt, ev)
 
     guardar_notificados(nuevos)
     print(f"🔔 ACP vigentes: {len(acps)} | Notificaciones enviadas: {enviadas}")
