@@ -18,7 +18,6 @@ ARCHIVO_NOTIFICADOS = "notificados.json"
 NIVELES_NOTIFICAR = {"violeta", "naranja", "roja"}  # Ignora amarilla, verde y ACPs
 
 RSS_ALERTAS = "https://ssl.smn.gob.ar/feeds/CAP/rss_alertaCAP_nuevo_2026.xml"
-RSS_TEMP_EXTREMAS = "https://ssl.smn.gob.ar/feeds/CAP/oladecalor/rss_ola_calor_nuevo.xml"
 RSS_ACP = "https://ssl.smn.gob.ar/feeds/CAP/avisocortoplazo/rss_acpCAP.xml"
 
 HEADERS = {
@@ -246,7 +245,8 @@ def preparar_aeropuertos(lista_ads):
     ads = [dict(a) for a in lista_ads]
     for ad in ads:
         pt_wgs = Point(ad["lon"], ad["lat"])
-        ad["buffer_m"] = transform(TO_METERS, pt_wgs).buffer(RADIO_METROS)
+        ad["pt_m"] = transform(TO_METERS, pt_wgs)        # <-- Punto exacto del AD
+        ad["buffer_m"] = ad["pt_m"].buffer(RADIO_METROS) # <-- Buffer de 10 km (solo para el mapa)
         ad["por_dia"] = {0: {"eventos": []}, 1: {"eventos": []}, 2: {"eventos": []}}
     return ads
 
@@ -305,7 +305,7 @@ def descargar_y_parsear_cap(url_rss: str, tipo_etiqueta: str, es_acp: bool):
         if expires_dt and ahora > expires_dt:
             continue
 
-        titulo_acp = (get_text("headline") or entry.get("title") or get_text("event") or "AVISO A CORTO PLAZO").strip().upper()
+        titulo_acp = (get_text("description") or entry.get("title") or get_text("headline") or get_text("event") or "AVISO A CORTO PLAZO").strip().upper()
         evento_raw = get_text("event") or entry.get("title", "Alerta SMN")
         severidad_cap = get_text("severity") or "Moderate"
         descripcion = get_text("description") or entry.get("description", "")
@@ -332,15 +332,22 @@ def descargar_y_parsear_cap(url_rss: str, tipo_etiqueta: str, es_acp: bool):
             continue
 
         ref_inicio = onset_dt or sent_dt
-        if ref_inicio is not None:
-            delta_dias = (ref_inicio.date() - ahora.date()).days
-        else:
-            delta_dias = 0
+        ref_fin = expires_dt or ref_inicio
 
-        if delta_dias < 0:
-            delta_dias = 0
-        if delta_dias > 2:
+        if ref_inicio is not None:
+            inicio_offset = (ref_inicio.date() - ahora.date()).days
+            fin_offset = (ref_fin.date() - ahora.date()).days if ref_fin else inicio_offset
+        else:
+            inicio_offset, fin_offset = 0, 0
+
+        # Recortar al rango de pestañas del mapa: Hoy (0), Mañana (1), Pasado (2)
+        dia_min = max(0, inicio_offset)
+        dia_max = min(2, fin_offset)
+
+        if dia_min > dia_max:
             continue
+
+        dias_offsets = list(range(dia_min, dia_max + 1))
 
         vigente_ahora = True
         if onset_dt is not None and ahora < onset_dt:
@@ -360,7 +367,7 @@ def descargar_y_parsear_cap(url_rss: str, tipo_etiqueta: str, es_acp: bool):
             "nivel_label": nivel_label,
             "color": COLOR_SEVERIDAD[nivel_clave],
             "orden": ORDEN_SEVERIDAD[nivel_clave],
-            "dia_offset": delta_dias,
+            "dia_offset": dias_offsets,
             "onset_dt": onset_dt,
             "expires_dt": expires_dt,
             "sent_dt": sent_dt,
@@ -404,12 +411,12 @@ def enviar_notificaciones(aeropuertos, eventos):
         if ev["nivel_clave"] not in NIVELES_NOTIFICAR:
             continue
 
-        # Calcular qué aeropuertos son afectados por este evento
+        # Calcular qué aeropuertos están DENTRO del polígono (sin buffer de 10 km)
         ads_afectados = set()
         for pts_latlon in ev["poligonos"]:
             poly_m = transform(TO_METERS, Polygon([(lon, lat) for lat, lon in pts_latlon]))
             for ad in aeropuertos:
-                if poly_m.intersects(ad["buffer_m"]):
+                if poly_m.contains(ad["pt_m"]):
                     ads_afectados.add(f"{ad['oaci']} ({ad['nombre']})")
 
         if not ads_afectados:
@@ -568,34 +575,34 @@ def construir_mapa(aeropuertos, eventos):
     poligonos_agrupados = {0: {}, 1: {}, 2: {}}
 
     for ev in eventos:
-        dia = ev["dia_offset"]
-        for pts_latlon in ev["poligonos"]:
-            poly_wgs = Polygon([(lon, lat) for lat, lon in pts_latlon])
-            poly_m = transform(TO_METERS, poly_wgs)
+        for dia in ev["dias_offsets"]:
+            for pts_latlon in ev["poligonos"]:
+                poly_wgs = Polygon([(lon, lat) for lat, lon in pts_latlon])
+                poly_m = transform(TO_METERS, poly_wgs)
 
-            ads_afectados = []
-            for ad in aeropuertos:
-                if poly_m.intersects(ad["buffer_m"]):
-                    ads_afectados.append(f"{ad['oaci']} ({ad['nombre']})")
-                    ad["por_dia"][dia]["eventos"].append(ev)
+                ads_afectados = []
+                for ad in aeropuertos:
+                    if poly_m.intersects(ad["buffer_m"]):
+                        ads_afectados.append(f"{ad['oaci']} ({ad['nombre']})")
+                        ad["por_dia"][dia]["eventos"].append(ev)
 
-            if not ads_afectados:
-                continue
+                if not ads_afectados:
+                    continue
 
-            geom_key = (tuple(pts_latlon), ev["nivel_clave"], ev["es_acp"])
-            if geom_key not in poligonos_agrupados[dia]:
-                poligonos_agrupados[dia][geom_key] = {
-                    "pts": pts_latlon,
-                    "nivel_clave": ev["nivel_clave"],
-                    "nivel_label": ev["nivel_label"],
-                    "color": ev["color"],
-                    "orden": ev["orden"],
-                    "es_acp": ev["es_acp"],
-                    "ads": set(),
-                    "eventos": [],
-                }
-            poligonos_agrupados[dia][geom_key]["ads"].update(ads_afectados)
-            poligonos_agrupados[dia][geom_key]["eventos"].append(ev)
+                geom_key = (tuple(pts_latlon), ev["nivel_clave"], ev["es_acp"])
+                if geom_key not in poligonos_agrupados[dia]:
+                    poligonos_agrupados[dia][geom_key] = {
+                        "pts": pts_latlon,
+                        "nivel_clave": ev["nivel_clave"],
+                        "nivel_label": ev["nivel_label"],
+                        "color": ev["color"],
+                        "orden": ev["orden"],
+                        "es_acp": ev["es_acp"],
+                        "ads": set(),
+                        "eventos": [],
+                    }
+                poligonos_agrupados[dia][geom_key]["ads"].update(ads_afectados)
+                poligonos_agrupados[dia][geom_key]["eventos"].append(ev)
 
     for dia in (0, 1, 2):
         grupos = sorted(
@@ -716,17 +723,29 @@ def construir_mapa(aeropuertos, eventos):
                 radio = 4
                 borde = color_ad
 
-            folium.CircleMarker(
-                location=[ad["lat"], ad["lon"]],
-                radius=radio,
-                color=borde,
-                weight=1,
-                fill=True,
-                fill_color=color_ad,
-                fill_opacity=0.95,
-                tooltip=f"{ad['oaci']} - {ad['nombre']} ({label_ad})",
-                popup=folium.Popup(popup_ad, max_width=300),
-            ).add_to(capas_puntos[dia])
+            if lista_evs and lista_evs[0]["es_acp"]:
+                folium.Marker(
+                    location=[ad["lat"], ad["lon"]],
+                    icon=folium.DivIcon(
+                        html='<div class="dot-acp-pulsante"></div>',
+                        icon_size=(14, 14),
+                        icon_anchor=(7, 7),
+                    ),
+                    tooltip=f"{ad['oaci']} - {ad['nombre']} ({label_ad})",
+                    popup=folium.Popup(popup_ad, max_width=300),
+                ).add_to(capas_puntos[dia])
+            else:
+                folium.CircleMarker(
+                    location=[ad["lat"], ad["lon"]],
+                    radius=radio,
+                    color=borde,
+                    weight=1,
+                    fill=True,
+                    fill_color=color_ad,
+                    fill_opacity=0.95,
+                    tooltip=f"{ad['oaci']} - {ad['nombre']} ({label_ad})",
+                    popup=folium.Popup(popup_ad, max_width=300),
+                ).add_to(capas_puntos[dia])
 
     map_var = mapa.get_name()
     p0, p1, p2 = capas_poligonos[0].get_name(), capas_poligonos[1].get_name(), capas_poligonos[2].get_name()
@@ -799,6 +818,34 @@ def construir_mapa(aeropuertos, eventos):
     mapa.get_root().html.add_child(folium.Element(badge_actualizacion))
 
     mapa.get_root().html.add_child(folium.Element(selector_html))
+    
+    css_pulso = """
+    <style>
+    @keyframes pulso-acp {
+        0% {
+            transform: scale(1);
+            box-shadow: 0 0 0 0 rgba(122, 122, 122, 0.85);
+        }
+        70% {
+            transform: scale(1.15);
+            box-shadow: 0 0 0 10px rgba(122, 122, 122, 0);
+        }
+        100% {
+            transform: scale(1);
+            box-shadow: 0 0 0 0 rgba(122, 122, 122, 0);
+        }
+    }
+    .dot-acp-pulsante {
+        width: 14px;
+        height: 14px;
+        background-color: #7a7a7a;
+        border: 1.5px solid #222222;
+        border-radius: 50%;
+        animation: pulso-acp 1.6s infinite;
+    }
+    </style>
+    """
+    mapa.get_root().header.add_child(folium.Element(css_pulso))
 
     favicon_html = """
     <link rel="icon" type="image/png" href="icono.png">
@@ -814,11 +861,11 @@ def construir_mapa(aeropuertos, eventos):
 if __name__ == "__main__":
     ads = preparar_aeropuertos(AEROPUERTOS)
     alertas = descargar_y_parsear_cap(RSS_ALERTAS, tipo_etiqueta="Alerta", es_acp=False)
-    temp_extremas = descargar_y_parsear_cap(RSS_TEMP_EXTREMAS, tipo_etiqueta="Temp. Extrema", es_acp=False)
     acps = descargar_y_parsear_cap(RSS_ACP, tipo_etiqueta="ACP", es_acp=True)
-    print(f"Vigentes en SMN -> Alertas: {len(alertas)} | Temp. Extremas: {len(temp_extremas)} | ACP: {len(acps)}")
+    print(f"Vigentes en SMN -> Alertas: {len(alertas)} | ACP: {len(acps)}")
 
-    todos_eventos = alertas + temp_extremas + acps
+    todos_eventos = alertas + acps
+
     enviar_notificaciones(ads, todos_eventos)
 
     mapa = construir_mapa(ads, todos_eventos)
