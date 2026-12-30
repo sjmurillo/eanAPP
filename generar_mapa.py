@@ -12,6 +12,8 @@ from pyproj import Transformer
 from shapely.geometry import Point, Polygon
 from shapely.ops import transform
 
+from pywebpush import webpush, WebPushException
+
 # ================= CONFIGURACIÓN =================
 NTFY_TOPIC = "eanAPP-2411"  # Canal de ntfy al que estás suscripta
 ARCHIVO_NOTIFICADOS = "notificados.json"
@@ -411,6 +413,36 @@ def guardar_notificados(ids_set):
     with open(ARCHIVO_NOTIFICADOS, "w", encoding="utf-8") as f:
         json.dump(lista, f, indent=2)
 
+def enviar_web_push(titulo, cuerpo):
+    vapid_private = os.environ.get("VAPID_PRIVATE_KEY")
+    apps_script_url = os.environ.get("APPS_SCRIPT_URL")
+    if not vapid_private or not apps_script_url:
+        print("⚠️ Faltan VAPID_PRIVATE_KEY o APPS_SCRIPT_URL en Secrets.")
+        return 0
+
+    try:
+        resp = requests.get(apps_script_url, timeout=15)
+        suscripciones = resp.json()
+    except Exception as e:
+        print(f"⚠️ Error obteniendo suscripciones de Sheets: {e}")
+        return 0
+
+    payload = json.dumps({"title": titulo, "body": cuerpo})
+    enviados = 0
+    for sub in suscripciones:
+        try:
+            webpush(
+                subscription_info=sub,
+                data=payload,
+                vapid_private_key=vapid_private,
+                vapid_claims={"sub": "mailto:alertas@eanapp.local"}
+            )
+            enviados += 1
+        except WebPushException as ex:
+            print(f"⚠️ Error Web Push: {ex}")
+    print(f"📲 Web Push enviados: {enviados}")
+    return enviados
+
 
 def enviar_notificaciones(aeropuertos, eventos):
     ya_notificados = cargar_notificados()
@@ -468,6 +500,8 @@ def enviar_notificaciones(aeropuertos, eventos):
                 enviadas += 1
         except Exception as e:
             print(f"⚠️ Error enviando notificación ntfy: {e}")
+
+        enviar_web_push(titulo, cuerpo)
 
     guardar_notificados(nuevos)
     print(f"🔔 Notificaciones enviadas: {enviadas}")
