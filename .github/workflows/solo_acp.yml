@@ -40,6 +40,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add notificados_acp.json || true
+          git add notificados.json || true
           git diff --staged --quiet || git commit -m "Actualizar notificados_acp"
+          git pull --rebase origin main || true
           git push || true
