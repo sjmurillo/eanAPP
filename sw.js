@@ -12,7 +12,7 @@ self.addEventListener("push", function(event) {
     body: data.body,
     icon: "icono.png",
     badge: "icono.png",
-    data: { url: "./mapa_alertas_ad.html" }
+    data: { url: "./index.html" }
   };
 
   event.waitUntil(
@@ -23,6 +23,6 @@ self.addEventListener("push", function(event) {
 self.addEventListener("notificationclick", function(event) {
   event.notification.close();
   event.waitUntil(
-    clients.openWindow(event.notification.data.url || "./mapa_alertas_ad.html")
+    clients.openWindow(event.notification.data.url || "./index.html")
   );
 });
