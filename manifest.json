@@ -1,7 +1,7 @@
 {
   "name": "eanAPP · Alertas AD",
   "short_name": "eanAPP",
-  "start_url": "./mapa_alertas_ad.html",
+  "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#1976d2",
