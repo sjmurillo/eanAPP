@@ -179,6 +179,7 @@ def a_hora_ar(fecha_str: str, es_acp: bool = False):
     except ValueError:
         return None
 
+
 def formatear_emision_es(dt):
     if not dt:
         return ""
@@ -367,7 +368,7 @@ def descargar_y_parsear_cap(url_rss: str, tipo_etiqueta: str, es_acp: bool):
             "nivel_label": nivel_label,
             "color": COLOR_SEVERIDAD[nivel_clave],
             "orden": ORDEN_SEVERIDAD[nivel_clave],
-            "dia_offset": dias_offsets,
+            "dias_offsets": dias_offsets,
             "onset_dt": onset_dt,
             "expires_dt": expires_dt,
             "sent_dt": sent_dt,
