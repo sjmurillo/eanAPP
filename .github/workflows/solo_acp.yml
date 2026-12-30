@@ -25,11 +25,15 @@ jobs:
           python-version: '3.11'
 
       - name: Instalar librerías
-        run: pip install feedparser requests shapely pyproj
+        run: pip install feedparser requests shapely pyproj pywebpush
 
       - name: Ejecutar solo_acp
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          APPS_SCRIPT_URL: ${{ secrets.APPS_SCRIPT_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: python solo_acp.py
 
       - name: Guardar historial de ACP notificados
