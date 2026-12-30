@@ -8,7 +8,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: "acp-rapido"
+  group: "eanapp-sync"
   cancel-in-progress: false
 
 jobs:
