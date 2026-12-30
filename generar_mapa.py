@@ -17,7 +17,7 @@ from pywebpush import webpush, WebPushException
 # ================= CONFIGURACIÓN =================
 NTFY_TOPIC = "eanAPP-2411"  # Canal de ntfy al que estás suscripta
 ARCHIVO_NOTIFICADOS = "notificados.json"
-NIVELES_NOTIFICAR = {"acp", "violeta", "naranja", "roja"}  # Ignora amarilla, verde y ACPs
+NIVELES_NOTIFICAR = {"acp", "violeta", "naranja", "roja"}  # Ignora amarilla y verde
 
 RSS_ALERTAS = "https://ssl.smn.gob.ar/feeds/CAP/rss_alertaCAP_nuevo_2026.xml"
 RSS_ACP = "https://ssl.smn.gob.ar/feeds/CAP/avisocortoplazo/rss_acpCAP.xml"
@@ -150,18 +150,25 @@ SESSION = requests.Session()
 SESSION.headers.update(HEADERS)
 
 
-def get_con_reintento(url, timeout=15, reintentos=3):
-    """Realiza GET con reintentos y espera progresiva ante errores 429 del SMN."""
+def get_con_reintento(url, timeout=30, reintentos=3):
+    """Realiza GET con reintentos y espera progresiva ante errores 429 o timeouts del SMN."""
     for intento in range(reintentos):
-        resp = SESSION.get(url, timeout=timeout)
-        if resp.status_code == 429:
-            espera = 5 * (intento + 1)
-            print(f"⏳ 429 del SMN en {url}. Reintentando en {espera}s...")
-            time.sleep(espera)
-            continue
-        resp.raise_for_status()
-        return resp
-    resp.raise_for_status()
+        try:
+            resp = SESSION.get(url, timeout=timeout)
+            if resp.status_code == 429:
+                espera = 5 * (intento + 1)
+                print(f"⏳ 429 del SMN en {url}. Reintentando en {espera}s...")
+                time.sleep(espera)
+                continue
+            resp.raise_for_status()
+            return resp
+        except requests.exceptions.RequestException as e:
+            if intento < reintentos - 1:
+                espera = 5 * (intento + 1)
+                print(f"⏳ Error de red en {url} ({e}). Reintentando en {espera}s...")
+                time.sleep(espera)
+                continue
+            raise
 
 
 def a_hora_ar(fecha_str: str, es_acp: bool = False):
@@ -413,6 +420,7 @@ def guardar_notificados(ids_set):
     with open(ARCHIVO_NOTIFICADOS, "w", encoding="utf-8") as f:
         json.dump(lista, f, indent=2)
 
+
 def enviar_web_push(titulo, cuerpo):
     vapid_private = os.environ.get("VAPID_PRIVATE_KEY")
     apps_script_url = os.environ.get("APPS_SCRIPT_URL")
@@ -435,7 +443,7 @@ def enviar_web_push(titulo, cuerpo):
                 subscription_info=sub,
                 data=payload,
                 vapid_private_key=vapid_private,
-                vapid_claims={"sub": "mailto:alertas@eanapp.local"}
+                vapid_claims={"sub": "mailto:sjmurillo.eanapp@gmail.com"}
             )
             enviados += 1
         except WebPushException as ex:
@@ -443,7 +451,9 @@ def enviar_web_push(titulo, cuerpo):
     print(f"📲 Web Push enviados: {enviados}")
     return enviados
 
+
 TELEGRAM_CHAT_ID = "-1005675343317"
+
 
 def enviar_telegram_acp(oaci, ev):
     token = os.environ.get("TELEGRAM_BOT_TOKEN")
@@ -524,7 +534,6 @@ def enviar_notificaciones(aeropuertos, eventos):
         ads_txt = ", ".join(sorted(ads_afectados))
         oacis_txt = ", ".join(sorted(oacis_afectados))
 
-
         # Clave única basada en QUÉ alerta es, DÓNDE aplica y CUÁNDO rige (sin importar si cambia el link XML)
         clave_dedup = f"{ev['tipo']}|{ev['nivel_clave']}|{ev['evento']}|{ev['inicio']}|{ev['fin']}|{ads_txt}"
         uid = hashlib.sha1(clave_dedup.encode("utf-8")).hexdigest()[:16]
@@ -563,8 +572,6 @@ def enviar_notificaciones(aeropuertos, eventos):
         enviar_web_push(titulo, cuerpo)
         if ev["es_acp"]:
             enviar_telegram_acp(oacis_txt, ev)
-
-
 
     guardar_notificados(nuevos)
     print(f"🔔 Notificaciones enviadas: {enviadas}")
@@ -911,7 +918,7 @@ def construir_mapa(aeropuertos, eventos):
     }}
     </script>
     """
-    
+
     ultima_act = ahora.strftime("%d/%m/%Y %H:%M h")
     badge_actualizacion = f"""
     <div style="
@@ -925,7 +932,7 @@ def construir_mapa(aeropuertos, eventos):
     mapa.get_root().html.add_child(folium.Element(badge_actualizacion))
 
     mapa.get_root().html.add_child(folium.Element(selector_html))
-    
+
     css_pulso = """
     <style>
     @keyframes pulso-acp {
@@ -1053,7 +1060,6 @@ def construir_mapa(aeropuertos, eventos):
     """
     mapa.get_root().html.add_child(folium.Element(push_html))
 
-
     return mapa
 
 
@@ -1069,3 +1075,4 @@ if __name__ == "__main__":
 
     mapa = construir_mapa(ads, todos_eventos)
     mapa.save("mapa_alertas_ad.html")
+```[cite: 5]
