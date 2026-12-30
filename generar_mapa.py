@@ -17,7 +17,7 @@ from pywebpush import webpush, WebPushException
 # ================= CONFIGURACIÓN =================
 NTFY_TOPIC = "eanAPP-2411"  # Canal de ntfy al que estás suscripta
 ARCHIVO_NOTIFICADOS = "notificados.json"
-NIVELES_NOTIFICAR = {"violeta", "naranja", "roja"}  # Ignora amarilla, verde y ACPs
+NIVELES_NOTIFICAR = {"acp", "violeta", "naranja", "roja"}  # Ignora amarilla, verde y ACPs
 
 RSS_ALERTAS = "https://ssl.smn.gob.ar/feeds/CAP/rss_alertaCAP_nuevo_2026.xml"
 RSS_ACP = "https://ssl.smn.gob.ar/feeds/CAP/avisocortoplazo/rss_acpCAP.xml"
@@ -445,18 +445,41 @@ def enviar_web_push(titulo, cuerpo):
 
 TELEGRAM_CHAT_ID = "-1005675343317"
 
-def enviar_telegram_acp(oaci, titulo_acp, validez_txt, emision_txt):
+def enviar_telegram_acp(oaci, ev):
     token = os.environ.get("TELEGRAM_BOT_TOKEN")
     if not token:
         print("⚠️ Falta TELEGRAM_BOT_TOKEN en Secrets.")
         return
 
+    # 1. Calcular validez como "1 hora", "2 horas", "3 horas"
+    ref_inicio = ev["onset_dt"] or ev["sent_dt"]
+    expires_dt = ev["expires_dt"]
+    if ref_inicio and expires_dt:
+        minutos = int(round((expires_dt - ref_inicio).total_seconds() / 60))
+        horas = max(1, round(minutos / 60)) if minutos >= 45 else 0
+        if horas == 1:
+            validez_tg = "1 hora"
+        elif horas > 1:
+            validez_tg = f"{horas} horas"
+        else:
+            validez_tg = f"{minutos} minutos"
+    else:
+        validez_tg = "No especificada"
+
+    # 2. Formatear fecha de emisión en UTC (ej: "30 de diciembre 14:29 UTC")
+    if ev["sent_dt"]:
+        dt_utc = ev["sent_dt"].astimezone(timezone.utc)
+        mes = MESES_ES.get(dt_utc.month, "")
+        emision_tg = f"{dt_utc.day} de {mes} {dt_utc.strftime('%H:%M')} UTC"
+    else:
+        emision_tg = ""
+
     mensaje = (
-        f" ACP - {oaci}\n"
+        f"ACP - {oaci}\n"
         f"🚨 Aviso a muy corto plazo\n"
-        f"⚠️ {titulo_acp}\n"
-        f"🕔 Valido por: {validez_txt}\n"
-        f"📆 Fecha de emisión: {emision_txt}"
+        f"⚠️ {ev['titulo_acp']}\n"
+        f"🕔 Valido por: {validez_tg}\n"
+        f"📆 Fecha de emisión: {emision_tg}"
     )
 
     try:
@@ -539,7 +562,8 @@ def enviar_notificaciones(aeropuertos, eventos):
 
         enviar_web_push(titulo, cuerpo)
         if ev["es_acp"]:
-            enviar_telegram_acp(oacis_txt, ev["titulo_acp"], ev["validez_txt"], ev["emision_txt"])
+            enviar_telegram_acp(oacis_txt, ev)
+
 
 
     guardar_notificados(nuevos)
