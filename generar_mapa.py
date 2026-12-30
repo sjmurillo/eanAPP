@@ -452,8 +452,8 @@ def enviar_telegram_acp(oaci, titulo_acp, validez_txt, emision_txt):
         return
 
     mensaje = (
-        f"🚨 ACP - {oaci}\n"
-        f"Aviso a muy corto plazo\n"
+        f" ACP - {oaci}\n"
+        f"🚨 Aviso a muy corto plazo\n"
         f"⚠️ {titulo_acp}\n"
         f"🕔 Valido por: {validez_txt}\n"
         f"📆 Fecha de emisión: {emision_txt}"
