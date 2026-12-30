@@ -47,6 +47,7 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add notificados.json || true
           git diff --staged --quiet || git commit -m "Actualizar notificados"
+          git pull --rebase origin main || true
           git push || true
 
       - name: Preparar archivo para GitHub Pages
