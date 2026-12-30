@@ -193,7 +193,7 @@ def formatear_emision_es(dt):
     if not dt:
         return ""
     mes = MESES_ES.get(dt.month, "")
-    return f"Actualizado el {dt.day} de {mes} a las {dt.strftime('%H:%M')}h."
+    return f"Fecha de emisión: {dt.day} de {mes} a las {dt.strftime('%H:%M')}h"
 
 
 def calcular_validez_txt(inicio_dt, expires_dt):
